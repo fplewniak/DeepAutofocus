@@ -145,10 +145,17 @@ if __name__ == '__main__':
     print(f"Using device: {device}")
     # torch.set_default_device(device)
     # torch.multiprocessing.set_start_method('spawn')
-    torch.backends.cudnn.benchmark = True
     # torch.set_float32_matmul_precision('high')
     torch.backends.cudnn.fp32_precision = "tf32"
+    ###############################################
+    # For reproducibility
     torch.manual_seed(42)
+    np.random.seed(42)
+    random.seed(42)
+    torch.backends.cudnn.benchmark = False
+    torch.use_deterministic_algorithms(True, warn_only=False)
+    torch.utils.deterministic.fill_uninitialized_memory = True
+    ###############################################
 
     image_sizing = transforms.CenterCrop((image_size, image_size)) if crop else v2.Resize(image_size)
 
@@ -174,7 +181,7 @@ if __name__ == '__main__':
     # print(all_df)
     group_indices = np.arange(len(all_df)) // 61
     unique_groups = np.unique(group_indices)
-    np.random.seed(42)  # For reproducibility
+
     np.random.shuffle(unique_groups)
     n_groups = len(unique_groups)
     n1 = int(n_groups * 0.6)
