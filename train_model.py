@@ -1,4 +1,5 @@
 import multiprocessing
+import random
 import sys
 import argparse
 
@@ -9,7 +10,7 @@ import numpy as np
 import pandas as pd
 import torch
 from torch import nn, optim
-from torch.optim.lr_scheduler import LinearLR, SequentialLR, CosineAnnealingLR
+from torch.optim.lr_scheduler import LinearLR, SequentialLR, CosineAnnealingLR, StepLR
 from torchmetrics import ConcordanceCorrCoef
 from torchvision.transforms import transforms, v2
 from torch.utils.data import DataLoader
@@ -64,7 +65,7 @@ def get_params(argv):
     parser.add_argument('--dropout', metavar='FLOAT', help='Dropout value', type=float, default=0.5)
     # parser.add_argument('--warmup', help='toggle warm-up scheduler', action='store_true')
     parser.add_argument('--warmup', help='Warm-up scheduler number of epochs', type=int, default=0)
-    parser.add_argument('--period', metavar='INT', help='Cosine LR period', default=30, type=int)
+    parser.add_argument('--period', metavar='INT', help='Cosine LR period', default=0, type=int)
     parser.add_argument('--logdir', metavar='DIR', help='Tensorboard log directory', default=None)
     parser.add_argument('--rgb', help='toggle repeat stacks as RGB channels', action='store_true')
     parser.add_argument('--layers', help='numbers of residual blocks per layer', type=int, nargs=4, default=[2, 2, 2, 2])
@@ -259,7 +260,10 @@ if __name__ == '__main__':
             optimizer = optim.AdamW(model.parameters(), lr=lr, weight_decay=weight_decay)
 
     # scheduler = StepLR(optimizer, step_size=10, gamma=0.8, last_epoch=-1)
-    scheduler = CosineAnnealingLR(optimizer, period, last_epoch=-1)
+    if period == 0:
+        scheduler = LinearLR(optimizer, start_factor=1.0, end_factor=1 / float(n_epochs - warmup), total_iters=n_epochs - warmup)
+    else:
+        scheduler = CosineAnnealingLR(optimizer, period, last_epoch=-1)
     if warmup:
             warmup_scheduler = LinearLR(optimizer, start_factor=start_factor, end_factor=1.0, total_iters=warmup)
             scheduler = SequentialLR(optimizer, schedulers=[warmup_scheduler, scheduler], milestones=[warmup])
