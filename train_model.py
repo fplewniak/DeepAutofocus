@@ -246,6 +246,7 @@ if __name__ == '__main__':
         case _:
             raise NotImplementedError(f'Model {model_name} is not implemented')
 
+    # model = torch.compile(model)
     # summary(model, input_size=(batch_size, 3, image_size, image_size))
 
     #### Training the model ##################"
@@ -291,8 +292,9 @@ if __name__ == '__main__':
             if history[-1]['val concordance'] > best_metric:
                 best_metric = history[-1]['val concordance']
                 min_val_loss = history[-1]['val loss']
-                model_scripted = torch.jit.script(model)
-                model_scripted.save(f'{outprefix}_best_model.pt')
+                # model_scripted = torch.jit.script(model)
+                # model_scripted.save(f'{outprefix}_best_model.pt')
+                torch.save(model, f'{outprefix}_best_model.pth')
                 print(
                     # f"Saving best model at epoch {epoch + 1} with val loss {min_val_loss} and train loss {history[-1]['train loss']}")
                     f"Saving best model at epoch {epoch + 1} with val concordance {best_metric} and train concordance {history[-1]['concordance']}")
@@ -338,8 +340,9 @@ if __name__ == '__main__':
     finally:
         ##################################################################
         # torch.save(model.state_dict(), 'ResNet18_reg.pth')
-        model_scripted = torch.jit.script(model)  # Export to TorchScript
-        model_scripted.save(f'{outprefix}.pt')  # Save
+        # model_scripted = torch.jit.script(model)  # Export to TorchScript
+        # model_scripted.save(f'{outprefix}.pt')  # Save
+        torch.save(model, f'{outprefix}.pth')
         ##################################################################
         df = pd.DataFrame(history)
         plt.figure(1)

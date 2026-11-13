@@ -105,7 +105,8 @@ if __name__ == '__main__':
 
     print(f'Test dataset: {len(test_loader)}')
 
-    model = torch.jit.load(model_name)
+    model = torch.load(model_name, weights_only=False).to(device)
+    # model = torch.jit.load(model_name)
     # model = torch.jit.load('Resnet18Florian_10epochs_batch8.pt')
 
     if weighted_loss is not None:
