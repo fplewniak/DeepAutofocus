@@ -75,7 +75,7 @@ if __name__ == '__main__':
     torch.backends.cudnn.benchmark = True
     torch.set_float32_matmul_precision('high')
 
-    image_sizing = transforms.CenterCrop((image_size, image_size)) if crop else v2.Resize(image_size)
+    image_sizing = transforms.CenterCrop((image_size, image_size)) if crop else v2.Resize((image_size, image_size))
 
     if rgb:
         transform = transforms.Compose(
