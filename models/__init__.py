@@ -22,9 +22,9 @@ class Nonlinear:
 
 
 class ConvUnit(nn.Module):
-    def __init__(self, initw: str = 'kaiming', in_channels: int = 1, out_channels: int = 8, nonlinear: str = 'ReLU'):
+    def __init__(self, initw: str = 'kaiming', in_channels: int = 1, out_channels: int = 8, nonlinear: str = 'ReLU', stride=2):
         super(ConvUnit, self).__init__()
-        self.conv = nn.Conv2d(in_channels, out_channels, 3, 2)
+        self.conv = nn.Conv2d(in_channels, out_channels, 3, stride=stride)
         match initw:
             case 'kaiming':
                 nn.init.kaiming_normal_(self.conv.weight, mode='fan_in', nonlinearity='conv2d')

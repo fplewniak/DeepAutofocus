@@ -9,15 +9,16 @@ from Regression.ResNet18 import ResNet18Model
 from models import ResidualBlock
 from models.LaplacianBlocks import LaplacianBlocks
 from models.LaplacianNet import LaplacianNet
-from models.ResNet import ResNet, ResNetreg
+from models.ResNet import ResNet, ResNetreg, FilterResNetreg
 from models.SobelNet import SobelNet
+from models.WRMF import WRMF
 
 
 def get_params(argv):
     parser = argparse.ArgumentParser(description='Draw model graph.')
 
     parser.add_argument('--model', metavar='STR', help='Model',
-                        choices=['SobelNet', 'LaplacianNet', 'LaplacianBlocks', 'ResNet', 'ResNet18Model', 'ResNetreg' ], default='SobelNet')
+                        choices=['SobelNet', 'LaplacianNet', 'LaplacianBlocks', 'ResNet', 'ResNet18Model', 'ResNetreg', 'WRMF', 'FilterResNetreg' ], default='SobelNet')
     parser.add_argument('--channels', metavar='INT', help='Number of channels', default=3, type=int)
     parser.add_argument('--blocks', metavar='INT', help='Number of blocks', default=2, type=int)
     parser.add_argument('--batch_size', metavar='INT', help='size of batch', type=int, default=16)
@@ -52,6 +53,10 @@ if __name__ == '__main__':
         case 'ResNet18Model':
             model = ResNet18Model().to(device)
             input_channels = 3
+        case 'WRMF':
+            model = WRMF().to(device)
+        case 'FilterResNetreg':
+            model = FilterResNetreg(ResidualBlock, layers, planes, filter=WRMF(input_size=image_size), in_channels=4).to(device)
         case _:
             raise NotImplementedError(f'Model {model_name} is not implemented')
 

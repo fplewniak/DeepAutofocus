@@ -15,6 +15,7 @@ from torchmetrics import ConcordanceCorrCoef
 from torchvision.transforms import transforms, v2
 from torch.utils.data import DataLoader
 
+from layers import WRMF
 from loss_functions import WeightedMSELoss
 
 from datasets import FocusImageDataset
@@ -23,7 +24,7 @@ from torch.utils.tensorboard import SummaryWriter
 
 from models import ResidualBlock
 from models.LaplacianBlocks import LaplacianBlocks
-from models.ResNet import ResNet, ResNetreg
+from models.ResNet import ResNet, ResNetreg, FilterResNetreg
 from models.ScharrNet import ScharrNet
 from models.LaplacianNet import LaplacianNet
 from models.SobelNet import SobelNet
@@ -32,7 +33,7 @@ def get_params(argv):
     parser = argparse.ArgumentParser(description='Train model.')
 
     parser.add_argument('--model', metavar='STR', help='Model',
-                        choices=['ScharrNet', 'SobelNet', 'LaplacianNet', 'LaplacianBlocks', 'ResNet', 'ResNetreg'], default='LaplacianNet'),
+                        choices=['ScharrNet', 'SobelNet', 'LaplacianNet', 'LaplacianBlocks', 'ResNet', 'ResNetreg', 'FilterResNetreg'], default='LaplacianNet'),
     parser.add_argument('--blocks', metavar='INT', help='number of blocks', type=int, default=3)
     parser.add_argument('--filelist', metavar='STR', help='CSV file containing the list of image files and'
                                                           ' the corresponding ground-truth delta Z value separated with a comma',
@@ -243,6 +244,9 @@ if __name__ == '__main__':
             model = ResNetreg(ResidualBlock, layers, planes, dropout=dropout, nonlinear=nonlinear).to(device)
         case 'ResNet':
             model = ResNet(ResidualBlock, layers, planes).to(device)
+        case 'FilterResNetreg':
+            model = FilterResNetreg(ResidualBlock, layers, planes, dropout=dropout, nonlinear=nonlinear,
+                                    filter=WRMF(initw=init_weights, input_size=image_size), in_channels=4).to(device)
         case _:
             raise NotImplementedError(f'Model {model_name} is not implemented')
 
