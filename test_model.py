@@ -93,7 +93,7 @@ if __name__ == '__main__':
             [transforms.ToTensor(),
              v2.ToDtype(torch.float, scale=True),
              v2.functional.autocontrast,
-             # transforms.Normalize((0.5,), (0.5,)),
+             transforms.Normalize((0.0,), (1.0,)),
              transforms.Lambda(lambda x: x.repeat(3, 1, 1)),
              image_sizing
              # models.ViT_B_16_Weights.DEFAULT.transforms()
@@ -103,6 +103,7 @@ if __name__ == '__main__':
             [transforms.ToTensor(),
              v2.ToDtype(torch.float, scale=True),
              v2.functional.autocontrast,
+             transforms.Normalize((0.0,), (1.0,)),
              image_sizing
              ])
 
