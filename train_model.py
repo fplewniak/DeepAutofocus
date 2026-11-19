@@ -158,7 +158,7 @@ if __name__ == '__main__':
     torch.utils.deterministic.fill_uninitialized_memory = True
     ###############################################
 
-    image_sizing = transforms.CenterCrop((image_size, image_size)) if crop else v2.Resize(image_size)
+    image_sizing = transforms.CenterCrop((image_size, image_size)) if crop else v2.Resize([image_size, image_size])
 
     if rgb:
         transform = transforms.Compose(
