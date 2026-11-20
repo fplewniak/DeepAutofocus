@@ -61,10 +61,14 @@ if __name__ == '__main__':
     print(out_data)
 
     if highlight:
-        highlight_list = [line.strip() for line in open(highlight) if line.strip()]
+        # highlight_list = [line.strip() for line in open(highlight) if line.strip()]
+        highlight_df = pd.read_csv(highlight, header=None)
+        highlight_list = highlight_df.iloc[:,0].tolist()
+        col_list = highlight_df.iloc[:,1].tolist()
         print(highlight_list)
     else:
         highlight_list = []
+        col_list = []
 
     multiprocessing.set_start_method('fork')
 
@@ -118,7 +122,10 @@ if __name__ == '__main__':
     positions = {}
 
     comparison = test_loop(test_loader, model, criterion, device, 'Evaluation')
-    gt_vs_pred_test = pd.DataFrame([[p.item(), gt.item(), f, re.findall(r'(\d+-Pos\d\d\d_\d\d\d)', f)[0]] for p, gt, f in comparison], columns=['pred', 'gt', 'filename', 'FOV'])
+    # for p, gt, f in comparison:
+    #     fov = re.search(r'((\d+-)?Pos\d+(_\d+)?)', f)
+    #     print(f, fov)
+    gt_vs_pred_test = pd.DataFrame([[p.item(), gt.item(), f, re.search(r'((\d+-)?Pos\d+(_\d+)?)', f).group(0)] for p, gt, f in comparison], columns=['pred', 'gt', 'filename', 'FOV'])
     gt_vs_pred_test['error'] = gt_vs_pred_test['pred'] - gt_vs_pred_test['gt']
 
     if out_data is not None:
@@ -145,8 +152,18 @@ if __name__ == '__main__':
     axes[0].axline((0, 0), slope=1, linestyle='--', color='k')
     # gt_vs_pred_test.plot.scatter('gt', 'pred', ax=axes[0], grid=True, markersize=1.5, alpha=0.3)
     mask = gt_vs_pred_test['FOV'].isin(highlight_list)
-    axes[0].plot('gt', 'pred', 'r.', markersize=2, alpha=0.8, data=gt_vs_pred_test.loc[mask])
+    # axes[0].plot('gt', 'pred', 'r.', markersize=2, alpha=0.8, data=gt_vs_pred_test.loc[mask])
     axes[0].plot('gt', 'pred', 'b.', markersize=2, alpha=0.3, data=gt_vs_pred_test.loc[~mask])
+    for i, fov in enumerate(highlight_list):
+        fov_mask = gt_vs_pred_test['FOV'].isin([fov])
+        x = gt_vs_pred_test['gt'].loc[fov_mask]
+        y = gt_vs_pred_test['pred'].loc[fov_mask]
+        print(fov, x.corr(y))
+        try:
+            color = f'{col_list[i]}.'
+        except:
+            color = 'r.'
+        axes[0].plot('gt', 'pred', color, markersize=5, alpha=0.8, data=gt_vs_pred_test.loc[fov_mask])
     axes[0].grid(visible=True, axis='both', which='major')
     # axes[0].set_aspect('equal', adjustable='datalim', anchor='S')
     axes[0].set_aspect('equal', anchor='S')
@@ -158,7 +175,14 @@ if __name__ == '__main__':
     axes[1].plot('gt', 'error_quant5', 'k:', data=stats_df, alpha=0.3)
     axes[1].plot('gt', 'error_quant95', 'k:', data=stats_df, alpha=0.3)
     axes[1].fill_between('gt', 'error_quant5', 'error_quant95', alpha=0.2, data=stats_df)
-    axes[1].plot( 'gt', 'error', 'r.', markersize=1, data=gt_vs_pred_test.loc[mask], alpha=0.8)
+    # axes[1].plot( 'gt', 'error', 'r.', markersize=1, data=gt_vs_pred_test.loc[mask], alpha=0.8)
+    for i, fov in enumerate(highlight_list):
+        fov_mask = gt_vs_pred_test['FOV'].isin([fov])
+        try:
+            color = f'{col_list[i]}.'
+        except:
+            color = 'r.'
+        axes[1].plot('gt', 'error', color, markersize=5, alpha=0.8, data=gt_vs_pred_test.loc[fov_mask])
     axes[1].plot( 'gt', 'error', 'b.', markersize=1, data=gt_vs_pred_test.loc[~mask], alpha=0.1)
     # axes[1].legend(['quant 5%', 'median', 'quant 95%'])
     # axes[1].legend(['median'])
