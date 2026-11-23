@@ -24,7 +24,7 @@ from torch.utils.tensorboard import SummaryWriter
 
 from models import ResidualBlock
 from models.LaplacianBlocks import LaplacianBlocks
-from models.ResNet import ResNet, ResNetreg, FilterResNetreg
+from models.ResNet import ResNet, ResNetreg, FilterResNetreg, TinyWeenieRNreg
 from models.ScharrNet import ScharrNet
 from models.LaplacianNet import LaplacianNet
 from models.SobelNet import SobelNet
@@ -33,7 +33,8 @@ def get_params(argv):
     parser = argparse.ArgumentParser(description='Train model.')
 
     parser.add_argument('--model', metavar='STR', help='Model',
-                        choices=['ScharrNet', 'SobelNet', 'LaplacianNet', 'LaplacianBlocks', 'ResNet', 'ResNetreg', 'FilterResNetreg'], default='LaplacianNet'),
+                        choices=['ScharrNet', 'SobelNet', 'LaplacianNet', 'LaplacianBlocks', 'ResNet', 'ResNetreg',
+                                 'FilterResNetreg', 'TinyWeenieRNreg'], default='LaplacianNet'),
     parser.add_argument('--blocks', metavar='INT', help='number of blocks', type=int, default=3)
     parser.add_argument('--filelist', metavar='STR', help='CSV file containing the list of image files and'
                                                           ' the corresponding ground-truth delta Z value separated with a comma',
@@ -69,8 +70,8 @@ def get_params(argv):
     parser.add_argument('--period', metavar='INT', help='Cosine LR period', default=0, type=int)
     parser.add_argument('--logdir', metavar='DIR', help='Tensorboard log directory', default=None)
     parser.add_argument('--rgb', help='toggle repeat stacks as RGB channels', action='store_true')
-    parser.add_argument('--layers', help='numbers of residual blocks per layer', type=int, nargs=4, default=[2, 2, 2, 2])
-    parser.add_argument('--planes', help='numbers of planes in each resnet layer', type=int, nargs=4, default=[64, 128, 256, 512])
+    parser.add_argument('--layers', help='numbers of residual blocks per layer', type=int, nargs='*', default=[2, 2, 2, 2])
+    parser.add_argument('--planes', help='numbers of planes in each resnet layer', type=int, nargs='*', default=[64, 128, 256, 512])
 
     a = parser.parse_args()
 
@@ -247,6 +248,9 @@ if __name__ == '__main__':
             model = ResNet(ResidualBlock, layers, planes).to(device)
         case 'FilterResNetreg':
             model = FilterResNetreg(ResidualBlock, layers, planes, dropout=dropout, nonlinear=nonlinear,
+                                    filter=WRMF(initw=init_weights, input_size=image_size), in_channels=4).to(device)
+        case 'TinyWeenieRNreg':
+            model = TinyWeenieRNreg(ResidualBlock, layers, planes, dropout=dropout, nonlinear=nonlinear,
                                     filter=WRMF(initw=init_weights, input_size=image_size), in_channels=4).to(device)
         case _:
             raise NotImplementedError(f'Model {model_name} is not implemented')

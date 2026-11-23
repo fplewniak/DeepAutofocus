@@ -9,7 +9,7 @@ from Regression.ResNet18 import ResNet18Model
 from models import ResidualBlock
 from models.LaplacianBlocks import LaplacianBlocks
 from models.LaplacianNet import LaplacianNet
-from models.ResNet import ResNet, ResNetreg, FilterResNetreg
+from models.ResNet import ResNet, ResNetreg, FilterResNetreg, TinyWeenieRNreg
 from models.SobelNet import SobelNet
 from models.WRMF import WRMF
 
@@ -18,14 +18,15 @@ def get_params(argv):
     parser = argparse.ArgumentParser(description='Draw model graph.')
 
     parser.add_argument('--model', metavar='STR', help='Model',
-                        choices=['SobelNet', 'LaplacianNet', 'LaplacianBlocks', 'ResNet', 'ResNet18Model', 'ResNetreg', 'WRMF', 'FilterResNetreg' ], default='SobelNet')
+                        choices=['SobelNet', 'LaplacianNet', 'LaplacianBlocks', 'ResNet', 'ResNet18Model', 'ResNetreg',
+                                 'WRMF', 'FilterResNetreg', 'TinyWeenieRNreg' ], default='SobelNet')
     parser.add_argument('--channels', metavar='INT', help='Number of channels', default=3, type=int)
     parser.add_argument('--blocks', metavar='INT', help='Number of blocks', default=2, type=int)
     parser.add_argument('--batch_size', metavar='INT', help='size of batch', type=int, default=16)
     parser.add_argument('--image_size', metavar='INT', help='size of image', type=int, default=512)
     parser.add_argument('--depth', metavar='INT', help='depth of model tree', type=int, default=3)
-    parser.add_argument('--layers', help='numbers of residual blocks per layer', type=int, nargs=4, default=[2, 2, 2, 2])
-    parser.add_argument('--planes', help='numbers of planes in each resnet layer', type=int, nargs=4, default=[64, 128, 256, 512])
+    parser.add_argument('--layers', help='numbers of residual blocks per layer', type=int, nargs='*', default=[2, 2, 2, 2])
+    parser.add_argument('--planes', help='numbers of planes in each resnet layer', type=int, nargs='*', default=[64, 128, 256, 512])
 
     a = parser.parse_args()
 
@@ -56,7 +57,11 @@ if __name__ == '__main__':
         case 'WRMF':
             model = WRMF().to(device)
         case 'FilterResNetreg':
-            model = FilterResNetreg(ResidualBlock, layers, planes, filter=WRMF(input_size=image_size), in_channels=4).to(device)
+            model = FilterResNetreg(ResidualBlock, layers, planes, filter=WRMF(input_size=image_size),
+                                    input_size=image_size, in_channels=4).to(device)
+        case 'TinyWeenieRNreg':
+            model = TinyWeenieRNreg(block=ResidualBlock, layers=layers, planes=planes,
+                                    filter=WRMF(input_size=image_size), input_size=image_size, in_channels=4).to(device)
         case _:
             raise NotImplementedError(f'Model {model_name} is not implemented')
 
