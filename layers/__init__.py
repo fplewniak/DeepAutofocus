@@ -20,10 +20,10 @@ class DWT(nn.Module):
         self.forward(dummy)
         match initw:
             case 'kaiming':
-                nn.init.kaiming_normal_(self.ll_conv.weight, mode='fan_in', nonlinearity='conv2d')
-                nn.init.kaiming_normal_(self.lh_conv.weight, mode='fan_in', nonlinearity='conv2d')
-                nn.init.kaiming_normal_(self.hl_conv.weight, mode='fan_in', nonlinearity='conv2d')
-                nn.init.kaiming_normal_(self.hh_conv.weight, mode='fan_in', nonlinearity='conv2d')
+                nn.init.kaiming_normal_(self.ll_conv.weight, mode='fan_out', nonlinearity='conv2d')
+                nn.init.kaiming_normal_(self.lh_conv.weight, mode='fan_out', nonlinearity='conv2d')
+                nn.init.kaiming_normal_(self.hl_conv.weight, mode='fan_out', nonlinearity='conv2d')
+                nn.init.kaiming_normal_(self.hh_conv.weight, mode='fan_out', nonlinearity='conv2d')
             case 'xavier':
                 nn.init.xavier_normal_(self.ll_conv.weight, gain=1)
                 nn.init.xavier_normal_(self.lh_conv.weight, gain=1)
@@ -71,11 +71,13 @@ class WRMF(nn.Module):
         self.forward(dummy)
         match initw:
             case 'kaiming':
-                nn.init.kaiming_normal_(self.conv_down1.weight, mode='fan_in', nonlinearity='conv2d')
-                nn.init.kaiming_normal_(self.conv_down2.weight, mode='fan_in', nonlinearity='conv2d')
+                nn.init.kaiming_normal_(self.conv_down1.weight, mode='fan_out', nonlinearity='conv2d')
+                nn.init.kaiming_normal_(self.conv_down2.weight, mode='fan_out', nonlinearity='conv2d')
+                nn.init.kaiming_normal_(self.conv_out.weight, mode='fan_out', nonlinearity='conv2d')
             case 'xavier':
                 nn.init.xavier_normal_(self.conv_down1.weight, gain=1)
                 nn.init.xavier_normal_(self.conv_down2.weight, gain=1)
+                nn.init.xavier_normal_(self.conv_out.weight, gain=1)
 
 
     def forward(self, x):
@@ -84,7 +86,9 @@ class WRMF(nn.Module):
         :param x: image data
         :return: Wavelet Residual Multiscale Fusion
         """
-        residuals = self.downsampling(x)
+        # residuals = self.downsampling(x)
+        residuals = self.conv_down1(x)
         x = self.dwt(x)
-        x = self.conv_out(x)
-        return residuals + x
+        x = residuals + x
+        # x = self.conv_out(x)
+        return x

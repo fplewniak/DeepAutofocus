@@ -28,13 +28,15 @@ from models.ResNet import ResNet, ResNetreg, FilterResNetreg, TinyWeenieRNreg
 from models.ScharrNet import ScharrNet
 from models.LaplacianNet import LaplacianNet
 from models.SobelNet import SobelNet
+from models.WRMF import WRMFnet
+from layers import WRMF
 
 def get_params(argv):
     parser = argparse.ArgumentParser(description='Train model.')
 
     parser.add_argument('--model', metavar='STR', help='Model',
                         choices=['ScharrNet', 'SobelNet', 'LaplacianNet', 'LaplacianBlocks', 'ResNet', 'ResNetreg',
-                                 'FilterResNetreg', 'TinyWeenieRNreg'], default='LaplacianNet'),
+                                 'FilterResNetreg', 'TinyWeenieRNreg', 'WRMF'], default='LaplacianNet'),
     parser.add_argument('--blocks', metavar='INT', help='number of blocks', type=int, default=3)
     parser.add_argument('--filelist', metavar='STR', help='CSV file containing the list of image files and'
                                                           ' the corresponding ground-truth delta Z value separated with a comma',
@@ -79,6 +81,15 @@ def get_params(argv):
             a.nonlinearh, a.lambda1, a.lambda2, a.savefig, a.title, a.weighted_loss, a.freeze, a.filelist,
             a.init_weights, a.blocks, a.channels, a.dropout, a.warmup, a.period, a.logdir, a.rgb, a.layers, a.planes)
 
+def agc(params, clip_factor: float = 0.01, eps: float = 1e-3):
+    for p in params:
+        if p.grad is None:
+            continue
+        p_norm = p.norm().clamp(min=eps)
+        g_norm = p.grad.norm()
+        max_norm = clip_factor * p_norm
+        if g_norm > max_norm:
+            p.grad.mul_(max_norm / (g_norm + 1e-6))
 
 def train_loop(training_loader, validation_loader, model, loss_fn,
                optimizer, device, lambda1, lambda2):
@@ -95,9 +106,10 @@ def train_loop(training_loader, validation_loader, model, loss_fn,
             loss += lambda1 * torch.abs(torch.cat([x.view(-1) for x in model.parameters()])).sum()
         elif lambda2:
             loss += lambda2 * torch.square(torch.cat([x.view(-1) for x in model.parameters()])).sum()
-
         optimizer.zero_grad()
         loss.backward()
+        # torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        # agc(model.parameters(), clip_factor=0.05)
         optimizer.step()
 
         with torch.no_grad():
@@ -180,7 +192,11 @@ if __name__ == '__main__':
              image_sizing
              ])
 
-    all_df = pd.read_csv(filelist, header=0, names=['filename', 'deltaz'])
+    try:
+        all_df = pd.read_csv(filelist, header=0, names=['filename', 'deltaz', 'group'])
+    except:
+        all_df = pd.read_csv(filelist, header=0, names=['filename', 'deltaz'])
+    # all_df = pd.read_csv(filelist, header=1)
     # print(all_df)
     group_indices = np.arange(len(all_df)) // 61
     unique_groups = np.unique(group_indices)
@@ -243,15 +259,18 @@ if __name__ == '__main__':
         case 'LaplacianBlocks':
             model = LaplacianBlocks(init_weights, n_blocks, nonlinear, nonlinearh, n_channels).to(device)
         case 'ResNetreg':
-            model = ResNetreg(ResidualBlock, layers, planes, dropout=dropout, nonlinear=nonlinear).to(device)
+            model = ResNetreg(ResidualBlock, layers, planes, input_size=image_size, dropout=dropout,
+                              nonlinear=nonlinear).to(device)
         case 'ResNet':
             model = ResNet(ResidualBlock, layers, planes).to(device)
         case 'FilterResNetreg':
-            model = FilterResNetreg(ResidualBlock, layers, planes, dropout=dropout, nonlinear=nonlinear,
+            model = FilterResNetreg(ResidualBlock, layers, planes, dropout=dropout, nonlinear=nonlinear, input_size=image_size,
                                     filter=WRMF(initw=init_weights, input_size=image_size), in_channels=4).to(device)
         case 'TinyWeenieRNreg':
-            model = TinyWeenieRNreg(ResidualBlock, layers, planes, dropout=dropout, nonlinear=nonlinear,
+            model = TinyWeenieRNreg(ResidualBlock, layers, planes, dropout=dropout, nonlinear=nonlinear, input_size=image_size,
                                     filter=WRMF(initw=init_weights, input_size=image_size), in_channels=4).to(device)
+        case 'WRMF':
+            model = WRMFnet(initw=init_weights, input_size=image_size, drop_rate=dropout).to(device)
         case _:
             raise NotImplementedError(f'Model {model_name} is not implemented')
 
@@ -326,23 +345,42 @@ if __name__ == '__main__':
             writer.add_scalar('learning rate', scheduler.get_last_lr()[-1], epoch + 1)
 
             # Log the histogram of the model's weights
-            for name, param in model.blocks.named_parameters():
-                writer.add_histogram(f'weights/{name}', param, epoch + 1)
-                writer.add_histogram(f'gradients/{name}.grad', param.grad, epoch + 1)
-                # grad_norm = param.grad.norm()  # L2 norm
-                # writer.add_scalar(f'gradients/norm/{name}', grad_norm, epoch + 1)
-                # writer.add_scalar(f'norm_mean/{name}', grad_norm.mean(), epoch + 1)
-                # writer.add_scalar(f'norm_max/{name}', grad_norm.max(), epoch + 1)
-                # writer.add_scalar(f'norm_min/{name}', grad_norm.min(), epoch + 1)
-            for name, param in model.regression.named_parameters():
-            # for name, param in model.named_parameters():
-                writer.add_histogram(f'weights/{name}', param, epoch + 1)
-                writer.add_histogram(f'gradients/{name}.grad', param.grad, epoch + 1)
-                # grad_norm = param.grad.norm()  # L2 norm
-                # writer.add_scalar(f'gradients/norm/{name}', grad_norm, epoch + 1)
-                # writer.add_scalar(f'norm_mean/{name}', grad_norm.mean(), epoch + 1)
-                # writer.add_scalar(f'norm_max/{name}', grad_norm.max(), epoch + 1)
-                # writer.add_scalar(f'norm_min/{name}', grad_norm.min(), epoch + 1)
+            total = 0
+            grad_count = 0
+            dead_grad_count = 0
+            for n, m in model.blocks.items():
+                for name, param in model.named_parameters():
+                    if param.grad is not None:
+                        grad_count = grad_count + 1
+                        g = param.grad.abs().mean().item()
+                        total += g
+                        if g < 1e-8:
+                            dead_grad_count = dead_grad_count + 1
+                            # print(f"{n}/{name} dead gradient:", name, g)
+                    # print(f'weights/{n}/{name}: {param}, {epoch + 1}')
+                    writer.add_histogram(f'weights/{n}/{name}', param, epoch + 1)
+                    if hasattr(param, 'grad') and param.grad is not None:
+                        writer.add_histogram(f'gradients/{n}/{name}.grad', param.grad, epoch + 1)
+            print("mean |grad| sum:", total)
+            print(f'{dead_grad_count} dead grads / {grad_count}')
+
+            # for name, param in model.blocks.named_parameters():
+            #     writer.add_histogram(f'weights/{name}', param, epoch + 1)
+            #     writer.add_histogram(f'gradients/{name}.grad', param.grad, epoch + 1)
+            #     # grad_norm = param.grad.norm()  # L2 norm
+            #     # writer.add_scalar(f'gradients/norm/{name}', grad_norm, epoch + 1)
+            #     # writer.add_scalar(f'norm_mean/{name}', grad_norm.mean(), epoch + 1)
+            #     # writer.add_scalar(f'norm_max/{name}', grad_norm.max(), epoch + 1)
+            #     # writer.add_scalar(f'norm_min/{name}', grad_norm.min(), epoch + 1)
+            # for name, param in model.regression.named_parameters():
+            # # for name, param in model.named_parameters():
+            #     writer.add_histogram(f'weights/{name}', param, epoch + 1)
+            #     writer.add_histogram(f'gradients/{name}.grad', param.grad, epoch + 1)
+            #     # grad_norm = param.grad.norm()  # L2 norm
+            #     # writer.add_scalar(f'gradients/norm/{name}', grad_norm, epoch + 1)
+            #     # writer.add_scalar(f'norm_mean/{name}', grad_norm.mean(), epoch + 1)
+            #     # writer.add_scalar(f'norm_max/{name}', grad_norm.max(), epoch + 1)
+            #     # writer.add_scalar(f'norm_min/{name}', grad_norm.min(), epoch + 1)
 
             scheduler.step()
             # reduce_on_plateau.step(history[-1]['val loss'])

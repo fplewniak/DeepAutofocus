@@ -11,7 +11,8 @@ from models.LaplacianBlocks import LaplacianBlocks
 from models.LaplacianNet import LaplacianNet
 from models.ResNet import ResNet, ResNetreg, FilterResNetreg, TinyWeenieRNreg
 from models.SobelNet import SobelNet
-from models.WRMF import WRMF
+from models.WRMF import WRMFnet
+from layers import WRMF
 
 
 def get_params(argv):
@@ -55,7 +56,7 @@ if __name__ == '__main__':
             model = ResNet18Model().to(device)
             input_channels = 3
         case 'WRMF':
-            model = WRMF().to(device)
+            model = WRMFnet().to(device)
         case 'FilterResNetreg':
             model = FilterResNetreg(ResidualBlock, layers, planes, filter=WRMF(input_size=image_size),
                                     input_size=image_size, in_channels=4).to(device)
