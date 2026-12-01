@@ -179,7 +179,7 @@ class ResNetreg(nn.Module):
         self.layer3 = self._make_layer(block, planes[2], layers[2], stride=2)
         self.layer4 = self._make_layer(block, planes[3], layers[3], stride=2)
 
-        self.blocks = nn.Sequential(
+        self.resnet_blocks = nn.Sequential(
             collections.OrderedDict(
                 [
                     ('layer1', self.layer1),
@@ -207,6 +207,14 @@ class ResNetreg(nn.Module):
             self.forward(dummy)
         # Initialize weights properly
         self._initialize_weights()
+        self.blocks = {
+            'laplacian': self.laplacian,
+            'conv1': self.conv1,
+            'bn1': self.bn1,
+            'resnet': self.resnet_blocks,
+            'maxpool': self.maxpool,
+            'regression': self.regression,
+        }
 
     def _make_layer(self, block, planes, blocks, stride=1):
         """
@@ -246,7 +254,7 @@ class ResNetreg(nn.Module):
         for m in self.modules():
             if isinstance(m, nn.Conv2d):
                 # He initialization for convolutional layers
-                nn.init.kaiming_normal_(m.weight, mode='fan_in', nonlinearity='relu')
+                nn.init.kaiming_normal_(m.weight, mode='fan_in', nonlinearity='conv2d')
             elif isinstance(m, nn.BatchNorm2d):
                 # Initialize batch norm parameters
                 nn.init.constant_(m.weight, 1)
@@ -261,7 +269,7 @@ class ResNetreg(nn.Module):
         x = self.maxpool(x)
 
         # Pass through residual block groups
-        x = self.blocks(x)
+        x = self.resnet_blocks(x)
 
         # Regression head
         x = torch.flatten(x, 1)
@@ -310,7 +318,7 @@ class FilterResNetreg(nn.Module):
         self.layer3 = self._make_layer(block, planes[2], layers[2], stride=2)
         self.layer4 = self._make_layer(block, planes[3], layers[3], stride=2)
 
-        self.blocks = nn.Sequential(
+        self.resnet_blocks = nn.Sequential(
             collections.OrderedDict(
                 [
                     ('layer1', self.layer1),
@@ -338,6 +346,14 @@ class FilterResNetreg(nn.Module):
             self.forward(dummy)
         # Initialize weights properly
         self._initialize_weights()
+        self.blocks = {
+            'filter': self.filter,
+            'conv1': self.conv1,
+            'bn1': self.bn1,
+            'resnet': self.resnet_blocks,
+            'maxpool': self.maxpool,
+            'regression': self.regression,
+        }
 
     def _make_layer(self, block, planes, blocks, stride=1):
         """
@@ -377,13 +393,14 @@ class FilterResNetreg(nn.Module):
         for m in self.modules():
             if isinstance(m, nn.Conv2d):
                 # He initialization for convolutional layers
-                nn.init.kaiming_normal_(m.weight, mode='fan_in', nonlinearity='relu')
-            # elif isinstance(m, (nn.BatchNorm2d, nn.Linear,)):
-            elif hasattr(m, 'weight'):
+                nn.init.kaiming_normal_(m.weight, mode='fan_out', nonlinearity='conv2d')
+            elif isinstance(m, nn.BatchNorm2d):
                 # Initialize batch norm parameters
                 nn.init.constant_(m.weight, 1)
-                if hasattr(m, 'bias'):
-                    nn.init.constant_(m.bias, 0)
+                nn.init.constant_(m.bias, 0)
+            # elif hasattr(m, 'weight'):
+            #     # Initialize batch norm parameters
+            #     nn.init.normal_(m.weight, mean=0.0, std=1.0)
 
     def forward(self, x):
         # Initial processing
@@ -394,7 +411,7 @@ class FilterResNetreg(nn.Module):
         x = self.maxpool(x)
 
         # Pass through residual block groups
-        x = self.blocks(x)
+        x = self.resnet_blocks(x)
 
         # Regression head
         x = torch.flatten(x, 1)
@@ -505,7 +522,7 @@ class TinyWeenieRNreg(nn.Module):
         for m in self.modules():
             if isinstance(m, nn.Conv2d):
                 # He initialization for convolutional layers
-                nn.init.kaiming_normal_(m.weight, mode='fan_in', nonlinearity='relu')
+                nn.init.kaiming_normal_(m.weight, mode='fan_in', nonlinearity='conv2d')
             elif isinstance(m, nn.BatchNorm2d):
                 # Initialize batch norm parameters
                 nn.init.constant_(m.weight, 1)
