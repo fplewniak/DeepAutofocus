@@ -75,3 +75,76 @@ class WRMFnet(nn.Module):
         # x = torch.flatten(vlgt['feature_map'], 1)
         x = self.regression(vlgt['pooled'])
         return x
+
+    def get_feature_map(self, x):
+        torch.no_grad()
+        self.forward(x)
+        return self.blocks['vision_lgt'].feature_map
+
+    def get_pooled_features(self, x):
+        torch.no_grad()
+        self.forward(x)
+        return self.blocks['vision_lgt'].pooled
+
+    @staticmethod
+    def _final_linear(head: nn.Sequential) -> nn.Linear:
+        """Return the last nn.Linear module of a Sequential head."""
+        for m in reversed(list(head)):
+            if isinstance(m, nn.Linear):
+                return m
+        raise ValueError("No nn.Linear found in the head's Sequential modules.")
+
+    @torch.no_grad()
+    def spatial_attribution(self, image: torch.Tensor) -> torch.Tensor:
+        """
+        Upsampled (N, 1, H_dwt, W_dwt) heatmap: how much each spatial cell's
+        features influence the pooled vector fed to the head.
+        """
+        image = image[None] if image.dim() == 3 else image
+        coeffs = self.wrmf(image)
+        coeffs = (coeffs - coeffs.mean(dim=(2, 3), keepdim=True)) \
+                 / coeffs.std(dim=(2, 3), keepdim=True).clamp(min=1e-6)
+
+        fm = self.vision_lgt(coeffs)["feature_map"].detach()      # (N, D, h, w)
+        # print(f'{fm[0,0,...]=}')
+
+        # weight of the LAST linear layer, whatever the Sequential contains
+        final = self._final_linear(self.regression)              # e.g. Linear(D, 1)
+        w = final.weight.detach()                          # (out_dim, D)
+        # print(f'{w.shape=}')
+
+        contrib = torch.einsum("od,ndhw->nohw", w, fm)     # signed contribution (batch multiplication w.fm)
+        # print(f'{contrib[0,0,...]=}')
+        heat = contrib.abs().mean(dim=1, keepdim=True)     # (N, 1, h, w)
+        return nn.functional.interpolate(heat, size=coeffs.shape[-2:], mode="bilinear", align_corners=False)
+
+
+    def spatial_attribution_grad(self, image: torch.Tensor, output_idx: int = 0) -> torch.Tensor:
+        image = image[None] if image.dim() == 3 else image
+        coeffs = self.wrmf(image)
+        coeffs = (coeffs - coeffs.mean(dim=(2, 3), keepdim=True)) \
+                 / coeffs.std(dim=(2, 3), keepdim=True).clamp(min=1e-6)
+        coeffs.requires_grad_(True)
+
+        pred = self.regression(self.vision_lgt(coeffs)["pooled"])       # (N, out_dim)
+        sel = pred[:, output_idx].sum()
+        grad, = torch.autograd.grad(sel, coeffs)           # (N, 4, H, W)
+        heat = grad.abs().mean(dim=1, keepdim=True)        # (N, 1, H, W)
+        return heat / (heat.amax(dim=(2, 3), keepdim=True).clamp(min=1e-8))  # normalize to [0,1]
+
+    # @torch.no_grad()
+    # def spatial_attribution(self, image: torch.Tensor) -> torch.Tensor:
+    #     """
+    #     Upsampled (N, 1, H_dwt, W_dwt) heatmap: how much each spatial cell's
+    #     features influence the pooled vector fed to the head.
+    #     """
+    #     image = image[None] if image.dim() == 3 else image
+    #     coeffs = self.wrmf(image)
+    #     coeffs = (coeffs - coeffs.mean(dim=(2, 3), keepdim=True)) / coeffs.std(dim=(2, 3), keepdim=True).clamp(min=1e-6)
+    #
+    #     fm = self.vision_lgt(coeffs)["feature_map"].detach()      # (N, D, h, w)
+    #     # channel weight of the head on each spatial position
+    #     w = self.regression.weight.detach()                      # (out_dim, D)
+    #     contrib = torch.einsum("od,ndhw->nohw", w, fm)     # signed contribution
+    #     heat = contrib.abs().mean(dim=1, keepdim=True)     # (N, 1, h, w)
+    #     return nn.functional.interpolate(heat, size=coeffs.shape[-2:], mode="bilinear", align_corners=False)
