@@ -6,18 +6,22 @@ import pandas as pd
 
 
 def get_params(argv):
-    parser = argparse.ArgumentParser(description='Create annotation file.')
+    parser = argparse.ArgumentParser(description='Annotation file creation.')
+    subparsers = parser.add_subparsers(title='subcommands', help='To get help for a subcommand type: subcommand --help')
 
-    parser.add_argument('--init', metavar='STR', help='Initial annotation file name', type=str, required=True)
-    parser.add_argument('--correction', metavar='STR', help='Correction file name', type=str, required=True)
-    parser.add_argument('--out', metavar='STR', help='Output file name', type=str, required=True)
+    fix_annotations = subparsers.add_parser('fix_annotations', help='Fix annotation file')
 
-    argscope = parser.parse_args()
+    fix_annotations.add_argument('--init', metavar='STR', help='Initial annotation file name', type=str, required=True)
+    fix_annotations.add_argument('--correction', metavar='STR', help='Correction file name', type=str, required=True)
+    fix_annotations.add_argument('--out', metavar='STR', help='Output file name', type=str, required=True)
+    fix_annotations.set_defaults(func=fix_annotation_file)
 
-    return argscope.init, argscope.correction, argscope.out
+    a = parser.parse_args()
+    return a
 
 
-def create_annotation_file(initial_filename, correction_filename, out_filename):
+def fix_annotation_file(a: argparse.Namespace):
+    initial_filename, correction_filename, out_filename = a.init, a.correction, a.out
     initial_annotations = pd.read_csv(initial_filename, sep=',', header=0)
     corrections = pd.read_csv(correction_filename, sep=',', header=0)
     corrected_annotations = initial_annotations.copy(deep=True)
@@ -37,6 +41,5 @@ def create_annotation_file(initial_filename, correction_filename, out_filename):
     corrected_annotations.to_csv(out_filename, sep=',', index=False)
 
 if __name__ == '__main__':
-    initial_filename, correction_filename, out_filename = get_params(sys.argv[1:])
-
-    create_annotation_file(initial_filename, correction_filename, out_filename)
+    a = get_params(sys.argv[1:])
+    a.func(a)
