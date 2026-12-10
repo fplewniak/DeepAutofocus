@@ -47,7 +47,6 @@ class DWT(nn.Module):
 
         hh = self.diagonal_filter(x)
         hh = self.hh_conv(hh)
-
         return torch.cat([ll, lh, hl, hh], dim=1)
 
 class WRMF(nn.Module):
@@ -58,26 +57,22 @@ class WRMF(nn.Module):
         super(WRMF, self).__init__()
         self.dwt = DWT(initw=initw, input_size=input_size)
 
-        self.conv_out = nn.Conv2d(in_channels=4, out_channels=4, kernel_size=3, padding='same')
+        # self.conv_out = nn.Conv2d(in_channels=4, out_channels=4, kernel_size=3, padding='same')
 
         self.conv_down1 = nn.Conv2d(in_channels=1, out_channels=1, kernel_size=3, stride=2, padding=1)
-        self.conv_down2 = nn.Conv2d(in_channels=1, out_channels=1, kernel_size=3, padding='same')
 
         self.downsampling = nn.Sequential(
             self.conv_down1,
-            self.conv_down2,
         )
         dummy =  torch.ones(16, 1, input_size, input_size)
         self.forward(dummy)
         match initw:
             case 'kaiming':
                 nn.init.kaiming_normal_(self.conv_down1.weight, mode='fan_out', nonlinearity='conv2d')
-                nn.init.kaiming_normal_(self.conv_down2.weight, mode='fan_out', nonlinearity='conv2d')
-                nn.init.kaiming_normal_(self.conv_out.weight, mode='fan_out', nonlinearity='conv2d')
+                # nn.init.kaiming_normal_(self.conv_out.weight, mode='fan_out', nonlinearity='conv2d')
             case 'xavier':
                 nn.init.xavier_normal_(self.conv_down1.weight, gain=1)
-                nn.init.xavier_normal_(self.conv_down2.weight, gain=1)
-                nn.init.xavier_normal_(self.conv_out.weight, gain=1)
+                # nn.init.xavier_normal_(self.conv_out.weight, gain=1)
 
 
     def forward(self, x):
@@ -86,8 +81,7 @@ class WRMF(nn.Module):
         :param x: image data
         :return: Wavelet Residual Multiscale Fusion
         """
-        # residuals = self.downsampling(x)
-        residuals = self.conv_down1(x)
+        residuals = self.downsampling(x)
         x = self.dwt(x)
         x = residuals + x
         # x = self.conv_out(x)

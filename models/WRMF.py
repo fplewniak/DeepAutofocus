@@ -10,13 +10,10 @@ from models import Nonlinear
 
 class WRMFnet(nn.Module):
     def __init__(self, initw: str = 'kaiming', input_size=512, nonlinear='LeakyReLU', batch_size=16,
-                 # embed_dims=(36, 72),
                  embed_dims=(12, 24, 48),
                  # embed_dims=(96, 192, 384),
                  depths=(2, 2, 6),
-                 # depths=(2, 2),
                  num_heads=(3, 6, 12),
-                 # num_heads=(3, 6),
                  patch_size: int = 4,
                  window_size: int = 7,
                  num_global_tokens: int = 16,
@@ -65,6 +62,8 @@ class WRMFnet(nn.Module):
                 # Initialize batch norm parameters
                 nn.init.constant_(m.weight, 1)
                 nn.init.constant_(m.bias, 0)
+            # elif isinstance(m, nn.Linear):
+            #     nn.init.trunc_normal_(m.weight, std=0.01)
             # elif hasattr(m, 'weight'):
             #     # Initialize batch norm parameters
             #     nn.init.normal_(m.weight, mean=0.0, std=1.0)
