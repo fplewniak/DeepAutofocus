@@ -239,11 +239,11 @@ class VisionLocalGlobalTransformer(nn.Module):
                 x = layer(x, Hp, Wp)
 
         x = self.norm(x)  # (N, L, D)
-        feature_map = x.transpose(1, 2).reshape(N, -1, Hp, Wp)  # (N, D, Hp, Wp)
+        self.feature_map = x.transpose(1, 2).reshape(N, -1, Hp, Wp)  # (N, D, Hp, Wp)
 
-        pooled = feature_map.mean(dim=(2, 3))  # (N, D)
+        self.pooled = self.feature_map.mean(dim=(2, 3))  # (N, D)
 
-        return {"feature_map": feature_map, "pooled": pooled}
+        return {"feature_map": self.feature_map, "pooled": self.pooled}
         # return feature_map
 
 # ---------------------------------------------------------------------------

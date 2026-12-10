@@ -12,6 +12,7 @@ from models.LaplacianNet import LaplacianNet
 from models.ResNet import ResNet, ResNetreg, FilterResNetreg, TinyWeenieRNreg
 from models.SobelNet import SobelNet
 from models.WRMF import WRMFnet
+from models.multi_input.WRMFduo import WRMFduoNet
 from layers import WRMF
 
 
@@ -20,7 +21,7 @@ def get_params(argv):
 
     parser.add_argument('--model', metavar='STR', help='Model',
                         choices=['SobelNet', 'LaplacianNet', 'LaplacianBlocks', 'ResNet', 'ResNet18Model', 'ResNetreg',
-                                 'WRMF', 'FilterResNetreg', 'TinyWeenieRNreg' ], default='SobelNet')
+                                 'WRMF', 'WRMFduo', 'FilterResNetreg', 'TinyWeenieRNreg' ], default='SobelNet')
     parser.add_argument('--channels', metavar='INT', help='Number of channels', default=3, type=int)
     parser.add_argument('--blocks', metavar='INT', help='Number of blocks', default=2, type=int)
     parser.add_argument('--batch_size', metavar='INT', help='size of batch', type=int, default=16)
@@ -57,6 +58,8 @@ if __name__ == '__main__':
             input_channels = 3
         case 'WRMF':
             model = WRMFnet().to(device)
+        case 'WRMFduo':
+            model = WRMFduoNet().to(device)
         case 'FilterResNetreg':
             model = FilterResNetreg(ResidualBlock, layers, planes, filter=WRMF(input_size=image_size),
                                     input_size=image_size, in_channels=4).to(device)
@@ -67,6 +70,14 @@ if __name__ == '__main__':
             raise NotImplementedError(f'Model {model_name} is not implemented')
 
     # summary(model, (batch_size, channels, image_size, image_size, ), depth=depth, device='cpu')
-    model_graph = draw_graph(model, input_size=(batch_size, input_channels, image_size, image_size), device='meta',
+
+    if model_name == 'WRMFduo':
+        model_graph = draw_graph(model, input_size=[(batch_size, input_channels, image_size, image_size, ),
+                                   (batch_size, input_channels, image_size, image_size, ),
+                                   (batch_size, 1)], device='meta',
+                                 save_graph=True, filename=f'{model_name}', depth=depth,
+                                 hide_inner_tensors=True, hide_module_functions=False, roll=True, expand_nested=True)
+    else:
+        model_graph = draw_graph(model, input_size=(batch_size, input_channels, image_size, image_size), device='meta',
                              save_graph=True, filename=f'{model_name}', depth=depth,
                              hide_inner_tensors=True, hide_module_functions=False, roll=True, expand_nested=True)

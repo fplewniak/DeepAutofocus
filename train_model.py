@@ -15,7 +15,6 @@ from torchmetrics import ConcordanceCorrCoef
 from torchvision.transforms import transforms, v2
 from torch.utils.data import DataLoader
 
-from layers import WRMF
 from loss_functions import WeightedMSELoss
 
 from datasets import FocusImageDataset
@@ -29,6 +28,7 @@ from models.ScharrNet import ScharrNet
 from models.LaplacianNet import LaplacianNet
 from models.SobelNet import SobelNet
 from models.WRMF import WRMFnet
+from models.multi_input.WRMFduo import WRMFduoNet
 from layers import WRMF
 
 def get_params(argv):
@@ -36,7 +36,7 @@ def get_params(argv):
 
     parser.add_argument('--model', metavar='STR', help='Model',
                         choices=['ScharrNet', 'SobelNet', 'LaplacianNet', 'LaplacianBlocks', 'ResNet', 'ResNetreg',
-                                 'FilterResNetreg', 'TinyWeenieRNreg', 'WRMF'], default='LaplacianNet'),
+                                 'FilterResNetreg', 'TinyWeenieRNreg', 'WRMF', 'WRMFduo'], default='LaplacianNet'),
     parser.add_argument('--blocks', metavar='INT', help='number of blocks', type=int, default=3)
     parser.add_argument('--filelist', metavar='STR', help='CSV file containing the list of image files and'
                                                           ' the corresponding ground-truth delta Z value separated with a comma',
@@ -212,8 +212,6 @@ if __name__ == '__main__':
 
     all_df['group'] = group_indices
 
-    # train_df = pd.read_csv('/data3/DeepAutoFocus/20250417/train_noPos16_25_24.csv')
-    # train_df = pd.read_csv('/data3/DeepAutoFocus/20250417/BetterDispatch/train.csv', names=['filename', 'deltaz'])
     df = all_df[all_df['group'].isin(train_grp)]
     df.to_csv('train_training.csv', sep=',', header=True, index=False)
     train_df = df.drop(columns='group')
@@ -271,6 +269,8 @@ if __name__ == '__main__':
                                     filter=WRMF(initw=init_weights, input_size=image_size), in_channels=4).to(device)
         case 'WRMF':
             model = WRMFnet(initw=init_weights, input_size=image_size, drop_rate=dropout).to(device)
+        case 'WRMFduo':
+            model = WRMFduoNet(initw=init_weights, input_size=image_size, drop_rate=dropout).to(device)
         case _:
             raise NotImplementedError(f'Model {model_name} is not implemented')
 

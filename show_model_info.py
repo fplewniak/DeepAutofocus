@@ -11,7 +11,8 @@ from models.LaplacianNet import LaplacianNet
 from models.ResNet import ResNet, ResNetreg, FilterResNetreg, TinyWeenieRNreg
 from models.SobelNet import SobelNet
 from models.WRMF import WRMFnet
-from layers import WRMF
+from models.multi_input.WRMFduo import WRMFduoNet
+from layers import WRMF, WRMFduo
 
 
 def get_params(argv):
@@ -19,7 +20,7 @@ def get_params(argv):
 
     parser.add_argument('--model', metavar='STR', help='Model',
                         choices=['SobelNet', 'LaplacianNet', 'LaplacianBlocks', 'ResNet', 'ResNet18Model',
-                                 'ResNetreg', 'WRMF', 'FilterResNetreg', 'TinyWeenieRNreg'], default='SobelNet')
+                                 'ResNetreg', 'WRMF', 'WRMFduo', 'FilterResNetreg', 'TinyWeenieRNreg'], default='SobelNet')
     parser.add_argument('--channels', metavar='INT', help='Number of channels', default=3, type=int)
     parser.add_argument('--blocks', metavar='INT', help='Number of blocks', default=2, type=int)
     parser.add_argument('--batch_size', metavar='INT', help='size of batch', type=int, default=16)
@@ -56,6 +57,8 @@ if __name__ == '__main__':
             input_channels = 3
         case 'WRMF':
             model = WRMFnet().to(device)
+        case 'WRMFduo':
+            model = WRMFduoNet().to(device)
         case 'FilterResNetreg':
             model = FilterResNetreg(block=ResidualBlock, layers=layers, planes=planes,
                                     filter=WRMF(input_size=image_size),input_size=image_size, in_channels=4)
@@ -65,4 +68,9 @@ if __name__ == '__main__':
         case _:
             raise NotImplementedError(f'Model {model_name} is not implemented')
 
-    summary(model, (batch_size, input_channels, image_size, image_size, ), depth=depth, device='cpu')
+    if model_name == 'WRMFduo':
+        summary(model, input_size=[(batch_size, input_channels, image_size, image_size, ),
+                                   (batch_size, input_channels, image_size, image_size, ),
+                                   (batch_size, 1)], depth=depth, device='cpu')
+    else:
+        summary(model, (batch_size, input_channels, image_size, image_size, ), depth=depth, device='cpu')
