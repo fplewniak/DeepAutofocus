@@ -1,5 +1,6 @@
 import argparse
 import multiprocessing
+import random
 import re
 import sys
 
@@ -14,7 +15,7 @@ from torchvision import models
 from torchvision.transforms import transforms, v2
 from torch.utils.data import DataLoader
 
-from datasets import FocusImageDataset
+from datasets import FocusImageDataset, create_datasets_from_file
 from matplotlib import pyplot as plt
 
 from loss_functions import WeightedMSELoss
@@ -26,7 +27,7 @@ def get_params(argv):
     parser.add_argument('--model', metavar='STR', help='model file name', type=str, required=True)
     parser.add_argument('--filelist', metavar='STR', help='CSV file containing the list of image files and'
                                                           ' the corresponding ground-truth delta Z value separated with a comma',
-                        required=True, type=str)
+                        required=True, type=str, nargs=3)
     parser.add_argument('--batch_size', metavar='INT', help='size of batch', type=int, default=16)
     parser.add_argument('--crop', help='toggle crop at the centre instead of resizing', action='store_true')
     parser.add_argument('--image_size', metavar='INT', help='size of image (cropped at the centre)', type=int, default=512)
@@ -96,7 +97,6 @@ if __name__ == '__main__':
              transforms.Normalize((0.0,), (1.0,)),
              transforms.Lambda(lambda x: x.repeat(3, 1, 1)),
              image_sizing
-             # models.ViT_B_16_Weights.DEFAULT.transforms()
              ])
     else:
         transform = transforms.Compose(
@@ -107,63 +107,9 @@ if __name__ == '__main__':
              image_sizing
              ])
 
-    all_df = pd.read_csv(filelist, header=0, names=['filename', 'deltaz'])
-    # print(all_df)
-    group_indices = np.arange(len(all_df)) // 61
-    unique_groups = np.unique(group_indices)
-    np.random.seed(42)  # For reproducibility
-    np.random.shuffle(unique_groups)
-    n_groups = len(unique_groups)
-    n1 = int(n_groups * 0.6)
-    n2 = int(n_groups * 0.2)
-
-    train_grp = unique_groups[:n1]
-    val_grp = unique_groups[n1:n1 + n2]
-    test_grp = unique_groups[n1 + n2:]
-
-    all_df['group'] = group_indices
-
-    # train_df = pd.read_csv('/data3/DeepAutoFocus/20250417/train_noPos16_25_24.csv')
-    # train_df = pd.read_csv('/data3/DeepAutoFocus/20250417/BetterDispatch/train.csv', names=['filename', 'deltaz'])
-    df = all_df[all_df['group'].isin(train_grp)]
-    # df.to_csv('train.csv', sep=',', header=True, index=False)
-    train_df = df.drop(columns='group')
-    train_df.to_csv('train.csv', sep=',', header=True, index=False)
-    train_list = list(zip(train_df.filename, train_df.deltaz))
-    train_dataset = FocusImageDataset(train_list, transform, None)
-
-    # val_df = pd.read_csv('/data3/DeepAutoFocus/20250417/val.csv')
-    # val_df = pd.read_csv('/data3/DeepAutoFocus/20250417/BetterDispatch/val.csv', names=['filename', 'deltaz'])
-    df = all_df[all_df['group'].isin(val_grp)]
-    # df.to_csv('val.csv', sep=',', header=True, index=False)
-    val_df = df.drop(columns='group')
-    val_df.to_csv('val.csv', sep=',', header=True, index=False)
-    val_list = list(zip(val_df.filename, val_df.deltaz))
-    val_dataset = FocusImageDataset(val_list,  transform, None)
-
-    # test_df = pd.read_csv('/data3/DeepAutoFocus/20250417/test.csv')
-    # test_df = pd.read_csv('/data3/DeepAutoFocus/20250417/BetterDispatch/test.csv', names=['filename', 'deltaz'])
-    df = all_df[all_df['group'].isin(test_grp)]
-    # df.to_csv('test.csv', sep=',', header=False, index=False)
-    test_df = df.drop(columns='group')
-    test_df.to_csv('test.csv', sep=',', header=False, index=False)
-    test_list = list(zip(test_df.filename, test_df.deltaz))
-    test_dataset = FocusImageDataset(test_list, transform, None)
-
-    # train_df = pd.read_csv('/data3/DeepAutoFocus/20250417/train_noPos16_25_24.csv')
-    # train_df = pd.read_csv('/data3/DeepAutoFocus/20250417/BetterDispatch/train.csv', names=['filename', 'deltaz'])
-    # train_list = list(zip(train_df.filename, train_df.deltaz))
-    # train_dataset = FocusImageDataset(train_list, '/data3/DeepAutoFocus/20250417', transform, None)
-    #
-    # # val_df = pd.read_csv('/data3/DeepAutoFocus/20250417/val.csv')
-    # val_df = pd.read_csv('/data3/DeepAutoFocus/20250417/BetterDispatch/val.csv', names=['filename', 'deltaz'])
-    # val_list = list(zip(val_df.filename, val_df.deltaz))
-    # val_dataset = FocusImageDataset(val_list, '/data3/DeepAutoFocus/20250417', transform, None)
-    #
-    # # test_df = pd.read_csv('/data3/DeepAutoFocus/20250417/test.csv')
-    # test_df = pd.read_csv('/data3/DeepAutoFocus/20250417/BetterDispatch/test.csv', names=['filename', 'deltaz'])
-    # test_list = list(zip(test_df.filename, test_df.deltaz))
-    # test_dataset = FocusImageDataset(test_list, '/data3/DeepAutoFocus/20250417', transform, None)
+    train_dataset = create_datasets_from_file(filelist[0], transform=transform, n_images=1, mode='validation')
+    val_dataset = create_datasets_from_file(filelist[1], transform=transform, n_images=1, mode='validation')
+    test_dataset = create_datasets_from_file(filelist[2], transform=transform, n_images=1, mode='validation')
 
     train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True, num_workers=8, pin_memory=True)
     val_loader = DataLoader(val_dataset, batch_size=batch_size, shuffle=False, num_workers=8, pin_memory=True)

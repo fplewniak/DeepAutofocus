@@ -2,6 +2,7 @@ import argparse
 import multiprocessing
 import re
 import sys
+from doctest import debug
 
 import numpy as np
 import pandas as pd
@@ -12,7 +13,7 @@ from torchvision.transforms import transforms, v2
 from torch.utils.data import DataLoader
 
 from loss_functions import WeightedMSELoss
-from datasets import FocusImageDataset
+from datasets import FocusImageDataset, create_datasets_from_file
 from matplotlib import pyplot as plt
 
 def get_params(argv):
@@ -100,19 +101,13 @@ if __name__ == '__main__':
                  image_sizing
                  ])
 
-    test_df = pd.read_csv(ground_truth_file, header=0, names=['filename', 'deltaz', 'pos'])
-
-    test_list = list(zip(test_df.filename, test_df.deltaz))
-
-    test_dataset = FocusImageDataset(test_list, transform, None)
+    test_dataset = create_datasets_from_file(ground_truth_file, transform=transform, n_images=1, mode='validation')
 
     test_loader = DataLoader(test_dataset, batch_size=batch_size, shuffle=False, num_workers=8, pin_memory=True)
 
     print(f'Test dataset: {len(test_loader)}')
 
     model = torch.load(model_name, weights_only=False).to(device)
-    # model = torch.jit.load(model_name)
-    # model = torch.jit.load('Resnet18Florian_10epochs_batch8.pt')
 
     if weighted_loss is not None:
         criterion = WeightedMSELoss(method=weighted_loss)

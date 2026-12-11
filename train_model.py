@@ -17,7 +17,7 @@ from torch.utils.data import DataLoader
 
 from loss_functions import WeightedMSELoss
 
-from datasets import FocusImageDataset
+from datasets import create_datasets_from_file
 from matplotlib import pyplot as plt
 from torch.utils.tensorboard import SummaryWriter
 
@@ -181,7 +181,6 @@ if __name__ == '__main__':
              transforms.Normalize((0.0,), (1.0,)),
              transforms.Lambda(lambda x: x.repeat(3, 1, 1)),
              image_sizing
-             # models.ViT_B_16_Weights.DEFAULT.transforms()
              ])
     else:
         transform = transforms.Compose(
@@ -192,50 +191,9 @@ if __name__ == '__main__':
              image_sizing
              ])
 
-    try:
-        all_df = pd.read_csv(filelist, header=0, names=['filename', 'deltaz', 'group'])
-    except:
-        all_df = pd.read_csv(filelist, header=0, names=['filename', 'deltaz'])
-    # all_df = pd.read_csv(filelist, header=1)
-    # print(all_df)
-    group_indices = np.arange(len(all_df)) // 61
-    unique_groups = np.unique(group_indices)
-
-    np.random.shuffle(unique_groups)
-    n_groups = len(unique_groups)
-    n1 = int(n_groups * 0.6)
-    n2 = int(n_groups * 0.2)
-
-    train_grp = unique_groups[:n1]
-    val_grp = unique_groups[n1:n1 + n2]
-    test_grp = unique_groups[n1 + n2:]
-
-    all_df['group'] = group_indices
-
-    df = all_df[all_df['group'].isin(train_grp)]
-    df.to_csv('train_training.csv', sep=',', header=True, index=False)
-    train_df = df.drop(columns='group')
-    # print(f'{train_df=}')
-    train_list = list(zip(train_df.filename, train_df.deltaz))
-    train_dataset = FocusImageDataset(train_list, transform, None)
-
-    # val_df = pd.read_csv('/data3/DeepAutoFocus/20250417/val.csv')
-    # val_df = pd.read_csv('/data3/DeepAutoFocus/20250417/BetterDispatch/val.csv', names=['filename', 'deltaz'])
-    df = all_df[all_df['group'].isin(val_grp)]
-    df.to_csv('val_training.csv', sep=',', header=True, index=False)
-    val_df = df.drop(columns='group')
-    # print(f'{val_df=}')
-    val_list = list(zip(val_df.filename, val_df.deltaz))
-    val_dataset = FocusImageDataset(val_list, transform, None)
-
-    # test_df = pd.read_csv('/data3/DeepAutoFocus/20250417/test.csv')
-    ## test_df = pd.read_csv('/data3/DeepAutoFocus/20250417/BetterDispatch/test.csv', names=['filename', 'deltaz'])
-    df = all_df[all_df['group'].isin(test_grp)]
-    df.to_csv('test_training.csv', sep=',', header=False, index=False)
-    test_df = df.drop(columns='group')
-    #
-    # train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True, num_workers=8, pin_memory=True)
-    # val_loader = DataLoader(val_dataset, batch_size=batch_size, shuffle=False, num_workers=8, pin_memory=True)
+    train_dataset, val_dataset = create_datasets_from_file(filelist, proportions=(0.6, 0.2,),
+                                                                         transform=transform, n_images=1, seed=42,
+                                                                         mode='training')
 
     train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True)
     val_loader = DataLoader(val_dataset, batch_size=batch_size, shuffle=False)
@@ -273,9 +231,6 @@ if __name__ == '__main__':
             model = WRMFduoNet(initw=init_weights, input_size=image_size, drop_rate=dropout).to(device)
         case _:
             raise NotImplementedError(f'Model {model_name} is not implemented')
-
-    # model = torch.compile(model)
-    # summary(model, input_size=(batch_size, 3, image_size, image_size))
 
     #### Training the model ##################"
     if weighted_loss is not None:
@@ -320,8 +275,6 @@ if __name__ == '__main__':
             if history[-1]['val concordance'] > best_metric:
                 best_metric = history[-1]['val concordance']
                 min_val_loss = history[-1]['val loss']
-                # model_scripted = torch.jit.script(model)
-                # model_scripted.save(f'{outprefix}_best_model.pt')
                 torch.save(model, f'{outprefix}_best_model.pth')
                 print(
                     # f"Saving best model at epoch {epoch + 1} with val loss {min_val_loss} and train loss {history[-1]['train loss']}")
@@ -386,9 +339,6 @@ if __name__ == '__main__':
             # reduce_on_plateau.step(history[-1]['val loss'])
     finally:
         ##################################################################
-        # torch.save(model.state_dict(), 'ResNet18_reg.pth')
-        # model_scripted = torch.jit.script(model)  # Export to TorchScript
-        # model_scripted.save(f'{outprefix}.pt')  # Save
         torch.save(model, f'{outprefix}.pth')
         ##################################################################
         df = pd.DataFrame(history)
