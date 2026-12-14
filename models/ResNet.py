@@ -457,7 +457,7 @@ class TinyWeenieRNreg(nn.Module):
         self.layer1 = self._make_layer(block, planes[0], layers[0])
         self.layer2 = self._make_layer(block, planes[1], layers[1], stride=2)
 
-        self.blocks = nn.Sequential(
+        self.resnet_blocks = nn.Sequential(
             collections.OrderedDict(
                 [
                     ('layer1', self.layer1),
@@ -478,6 +478,16 @@ class TinyWeenieRNreg(nn.Module):
             )
         )
         self.dropout2d = nn.Dropout2d(0.1)
+
+        self.blocks = {
+            'filter': self.filter,
+            'conv1': self.conv1,
+            'bn1': self.bn1,
+            'maxpool': self.maxpool,
+            'resnet': self.resnet_blocks,
+            'regression': self.regression,
+        }
+
         if input_size is not None:
             dummy = torch.ones(batch_size, 1, input_size, input_size)
             self.forward(dummy)
@@ -537,7 +547,7 @@ class TinyWeenieRNreg(nn.Module):
         x = self.maxpool(x)
 
         # Pass through residual block groups
-        x = self.blocks(x)
+        x = self.resnet_blocks(x)
 
         # Regression head
         x = torch.flatten(x, 1)
