@@ -27,7 +27,7 @@ def get_params(argv):
     parser.add_argument('--model', metavar='STR', help='model file name', type=str, required=True)
     parser.add_argument('--filelist', metavar='STR', help='CSV file containing the list of image files and'
                                                           ' the corresponding ground-truth delta Z value separated with a comma',
-                        required=True, type=str, nargs=3)
+                        type=str, nargs=3, default=['train_training.csv', 'val_training.csv', 'test_training.csv'])
     parser.add_argument('--batch_size', metavar='INT', help='size of batch', type=int, default=16)
     parser.add_argument('--crop', help='toggle crop at the centre instead of resizing', action='store_true')
     parser.add_argument('--image_size', metavar='INT', help='size of image (cropped at the centre)', type=int, default=512)
