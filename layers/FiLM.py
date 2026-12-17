@@ -35,3 +35,16 @@ class FiLMBlock(nn.Module):
             return x
         gamma, beta = self.cond(dz, x.shape[-1])
         return x * gamma[:, None, :] + beta[:, None, :]
+
+
+class FiLMResBlock(nn.Module):
+    def __init__(self, block, dim, cond_dim):
+        super().__init__()
+        self.block = block
+        self.to_gamma_beta = nn.Linear(cond_dim, 2 * dim)
+
+    def forward(self, x, dz):
+        out = self.block(x)
+        gb = self.to_gamma_beta(dz)                        # (N, 2C)
+        gamma, beta = gb.chunk(2, dim=-1)
+        return x + (1 + gamma[:, :, None, None]) * out + beta[:, :, None, None]
