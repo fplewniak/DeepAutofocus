@@ -12,8 +12,9 @@ from models import Nonlinear
 class VisionLocalGlobalTransformer(nn.Module):
     def __init__(
         self,
-        in_channels: int = 4,          # now n_images * 4 if you stack channels
-        embed_dims=(96, 192, 384),
+        in_channels: int = 12,          # now n_images * 4 if you stack channels
+        embed_dims=(12, 24, 48),
+        # embed_dims=(96, 192, 384),
         depths=(2, 2, 6),
         num_heads=(3, 6, 12),
         patch_size: int = 4,
@@ -100,6 +101,10 @@ class WRMFduoNet(nn.Module):
         super(WRMFduoNet, self).__init__()
 
         self.wrmf = WRMFduo(initw, input_size)
+        # self.vision_lgt = VisionLocalGlobalTransformer(in_channels=3, embed_dims=embed_dims, depths=depths,
+        #                                                patch_size=patch_size, window_size=window_size,
+        #                                                num_global_tokens=num_global_tokens,
+        #                                                num_heads=num_heads, mlp_ratio=mlp_ratio, drop_rate=drop_rate)
         self.vision_lgt = VisionLocalGlobalTransformer(in_channels=12, embed_dims=embed_dims, depths=depths,
                                                        patch_size=patch_size, window_size=window_size,
                                                        num_global_tokens=num_global_tokens,
@@ -147,6 +152,7 @@ class WRMFduoNet(nn.Module):
 
     def forward(self, x, y, dz):
         wrmf = self.wrmf(x, y)
+        # wrmf = torch.cat((x, y, x-y,), dim=1)
         vlgt = self.vision_lgt(wrmf, dz)
         # out = torch.flatten(vlgt['feature_map'], 1)
         out = self.regression(vlgt['pooled'])
