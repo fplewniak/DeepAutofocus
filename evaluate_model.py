@@ -32,19 +32,29 @@ def get_params(argv):
                         default=None)
     parser.add_argument('--highlight', metavar='FILE', help='File with names of FOVs to highlight', default=None)
     parser.add_argument('--rgb', help='toggle repeat stacks as RGB channels', action='store_true')
+    parser.add_argument('--n_images', metavar='INT', help='number of input image', type=int, default=1)
+    parser.add_argument('--f', help='proportion of input data for training', type=float, default=1.0)
 
     a = parser.parse_args()
 
-    return a.model, a.batch_size, a.image_size, a.title, a.gt, a.crop, a.out_stats, a.out_data, a.savefig, a.weighted_loss, a.highlight, a.rgb
+    return (a.model, a.batch_size, a.image_size, a.title, a.gt, a.crop, a.out_stats, a.out_data, a.savefig,
+            a.weighted_loss, a.highlight, a.rgb, a.n_images, a.f)
 
 def test_loop(test_loader, model, loss_fn, device, name):
     model.eval()
     test_loss = 0.0
     comparison = []
     with torch.no_grad():
-        for images, labels, filenames in test_loader:
-            images, labels = images.to(device), labels.to(device)
-            outputs = torch.squeeze(model(images))
+        for data in test_loader:
+            if len(data) == 3:
+                images, labels, filenames = data[0].to(device), data[1].to(device), data[2]
+                outputs = torch.squeeze(model(images))
+            if len(data) == 5:
+                img_ref, img_aux, dist, labels, filenames = data[0].to(device), data[1].to(device), data[2].to(device), data[3].to(device), data[4]
+                outputs = torch.squeeze(model(img_ref, img_aux, dist))
+        # for images, labels, filenames in test_loader:
+        #     images, labels = images.to(device), labels.to(device)
+        #     outputs = torch.squeeze(model(images))
             if outputs.dim() == 0:
                 outputs = torch.unsqueeze(outputs, 0)
             comparison += list(zip(outputs, labels, filenames))
@@ -58,7 +68,7 @@ def test_loop(test_loader, model, loss_fn, device, name):
 
 if __name__ == '__main__':
     (model_name, batch_size, image_size, title, ground_truth_file, crop,
-     out_stats, out_data, savefig, weighted_loss, highlight, rgb) = get_params(sys.argv[1:])
+     out_stats, out_data, savefig, weighted_loss, highlight, rgb, n_images, f) = get_params(sys.argv[1:])
     print(out_data)
 
     if highlight:
@@ -101,7 +111,8 @@ if __name__ == '__main__':
                  image_sizing
                  ])
 
-    test_dataset = create_datasets_from_file(ground_truth_file, transform=transform, n_images=1, mode='validation')
+    test_dataset = create_datasets_from_file(ground_truth_file, transform=transform, n_images=n_images, mode='validation', f=f)
+    print('Dataset length:', len(test_dataset))
 
     test_loader = DataLoader(test_dataset, batch_size=batch_size, shuffle=False, num_workers=8, pin_memory=True)
 

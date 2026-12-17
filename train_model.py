@@ -74,12 +74,13 @@ def get_params(argv):
     parser.add_argument('--rgb', help='toggle repeat stacks as RGB channels', action='store_true')
     parser.add_argument('--layers', help='numbers of residual blocks per layer', type=int, nargs='*', default=[2, 2, 2, 2])
     parser.add_argument('--planes', help='numbers of planes in each resnet layer', type=int, nargs='*', default=[64, 128, 256, 512])
+    parser.add_argument('--f', help='proportion of input data for training', type=float, default=1.0)
 
     a = parser.parse_args()
 
     return (a.model, a.epochs, a.batch_size, a.out, a.optim, a.lr, a.start_factor, a.weight_decay, a.crop, a.image_size, a.nonlinear,
             a.nonlinearh, a.lambda1, a.lambda2, a.savefig, a.title, a.weighted_loss, a.freeze, a.filelist,
-            a.init_weights, a.blocks, a.channels, a.dropout, a.warmup, a.period, a.logdir, a.rgb, a.layers, a.planes)
+            a.init_weights, a.blocks, a.channels, a.dropout, a.warmup, a.period, a.logdir, a.rgb, a.layers, a.planes, a.f)
 
 def agc(params, clip_factor: float = 0.01, eps: float = 1e-3):
     for p in params:
@@ -96,9 +97,16 @@ def train_loop(training_loader, validation_loader, model, loss_fn,
     model.train()
     running_loss = 0.0
     concordance = ConcordanceCorrCoef().to(device)
-    for images, labels, filename in training_loader:
-        images, labels = images.to(device), labels.to(device)
-        outputs = torch.squeeze(model(images))
+    for data in train_loader:
+        if len(data) == 3:
+            images, labels, filename = data[0].to(device), data[1].to(device), data[2]
+            outputs = torch.squeeze(model(images))
+        if len(data) == 5:
+            img_ref, img_aux, dist, labels, filename = data[0].to(device), data[1].to(device), data[2].to(device), data[3].to(device), data[4]
+            outputs = torch.squeeze(model(img_ref, img_aux, dist))
+    # for images, labels, filename in training_loader:
+    #     images, labels = images.to(device), labels.to(device)
+    #     outputs = torch.squeeze(model(images))
         concordance.update(outputs, labels)
         loss = loss_fn(outputs, labels)
         # Apply L1 & L2 regularization
@@ -121,9 +129,16 @@ def train_loop(training_loader, validation_loader, model, loss_fn,
     val_loss = 0.0
     val_concordance = ConcordanceCorrCoef().to(device)
     with torch.no_grad():
-        for images, labels, filename in validation_loader:
-            images, labels = images.to(device), labels.to(device)
-            outputs = torch.squeeze(model(images))
+        for data in validation_loader:
+            if len(data) == 3:
+                images, labels, filename = data[0].to(device), data[1].to(device), data[2]
+                outputs = torch.squeeze(model(images))
+            if len(data) == 5:
+                img_ref, img_aux, dist, labels, filename = data[0].to(device), data[1].to(device), data[2].to(device), data[3].to(device), data[4]
+                outputs = torch.squeeze(model(img_ref, img_aux, dist))
+        # for images, labels, filename in validation_loader:
+        #     images, labels = images.to(device), labels.to(device)
+        #     outputs = torch.squeeze(model(images))
             val_concordance.update(outputs, labels)
             loss = loss_fn(outputs, labels)
             if lambda1:
@@ -149,7 +164,7 @@ def fix_filename(filename):
 if __name__ == '__main__':
     (model_name, n_epochs, batch_size, outprefix, optim_name, lr, start_factor, weight_decay, crop, image_size, nonlinear, nonlinearh,
      lambda1, lambda2, savefig, title, weighted_loss, freeze, filelist, init_weights, n_blocks, n_channels, dropout,
-     warmup, period, logdir, rgb, layers, planes) = get_params(sys.argv[1:])
+     warmup, period, logdir, rgb, layers, planes, f) = get_params(sys.argv[1:])
 
     print(layers)
 
@@ -191,15 +206,30 @@ if __name__ == '__main__':
              image_sizing
              ])
 
+    if model_name in ['WRMFduo']:
+        n_images = 2
+        target_transform = None
+        # target_transform = transforms.Compose(
+        #     [v2.Lambda(lambda y: round(y / 10.0, 2)),
+        #      v2.ToDtype(torch.float, scale=False),
+        #      ])
+    else:
+        n_images = 1
+        target_transform = None
+
     train_dataset, val_dataset = create_datasets_from_file(filelist, proportions=(0.6, 0.2,),
-                                                                         transform=transform, n_images=1, seed=42,
-                                                                         mode='training')
+                                                           transform=transform, target_transform=target_transform,
+                                                           n_images=n_images, seed=42, mode='training', f=f)
 
     train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True)
     val_loader = DataLoader(val_dataset, batch_size=batch_size, shuffle=False)
 
-    img, labels, filenames = train_dataset.__getitem__(0)
-    print(f'{img.shape=} {labels=} {filenames=}')
+    if model_name in ['WRMFduo']:
+        img_ref, img_aux, dist, labels, filename = train_dataset.__getitem__(0)
+        print(f'{img_ref.shape=} {filename=} {img_aux.shape=} {dist=} {labels=}')
+    else:
+        img, labels, filename = train_dataset.__getitem__(0)
+        print(f'{img.shape=} {labels=} {filename=}')
 
     print(f'Training dataset: {len(train_loader)}')
     print(f'Validation dataset: {len(val_loader)}')

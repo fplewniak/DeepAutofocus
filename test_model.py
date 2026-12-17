@@ -22,7 +22,7 @@ from loss_functions import WeightedMSELoss
 
 
 def get_params(argv):
-    parser = argparse.ArgumentParser(description='Train model.')
+    parser = argparse.ArgumentParser(description='Test model.')
 
     parser.add_argument('--model', metavar='STR', help='model file name', type=str, required=True)
     parser.add_argument('--filelist', metavar='STR', help='CSV file containing the list of image files and'
@@ -35,11 +35,13 @@ def get_params(argv):
     parser.add_argument('--weighted_loss', metavar='STR', help='weighting loss', choices=['gauss', 'lorentz', 'plain'],
                         default=None)
     parser.add_argument('--rgb', help='toggle repeat stacks as RGB channels', action='store_true')
+    parser.add_argument('--n_images', metavar='INT', help='number of input image', type=int, default=1)
+    parser.add_argument('--f', help='proportion of input data for training', type=float, default=1.0)
 
     argscope = parser.parse_args()
 
     return (argscope.model, argscope.batch_size, argscope.crop, argscope.image_size, argscope.title, argscope.filelist,
-            argscope.weighted_loss, argscope.rgb)
+            argscope.weighted_loss, argscope.rgb, argscope.n_images, argscope.f)
 
 def test_loop(test_loader, model, loss_fn, device, name):
     model.eval()
@@ -51,9 +53,17 @@ def test_loop(test_loader, model, loss_fn, device, name):
                                 'R_squared': R2Score(),
                                 }).to(device)
     with torch.no_grad():
-        for images, labels, filenames in test_loader:
-            images, labels = images.to(device), labels.to(device)
-            outputs = (torch.squeeze(model(images)))
+        for data in train_loader:
+            if len(data) == 3:
+                images, labels, filenames = data[0].to(device), data[1].to(device), data[2]
+                outputs = torch.squeeze(model(images))
+            if len(data) == 5:
+                img_ref, img_aux, dist, labels, filenames = data[0].to(device), data[1].to(device), data[2].to(device), data[3].to(device), data[4]
+                outputs = torch.squeeze(model(img_ref, img_aux, dist))
+        # for images, labels, filenames in test_loader:
+        #     images, labels = images.to(device), labels.to(device)
+        #     outputs = (torch.squeeze(model(images)))
+        #     comparison += list(zip(outputs, labels, filenames))
             comparison += list(zip(outputs, labels, filenames))
             metrics.update(outputs, labels)
             loss = loss_fn(outputs, labels)
@@ -76,7 +86,7 @@ def test_loop(test_loader, model, loss_fn, device, name):
     return comparison
 
 if __name__ == '__main__':
-    model_name, batch_size, crop, image_size, title, filelist, weighted_loss, rgb = get_params(sys.argv[1:])
+    model_name, batch_size, crop, image_size, title, filelist, weighted_loss, rgb, n_images, f = get_params(sys.argv[1:])
 
     multiprocessing.set_start_method('fork')
 
@@ -107,9 +117,9 @@ if __name__ == '__main__':
              image_sizing
              ])
 
-    train_dataset = create_datasets_from_file(filelist[0], transform=transform, n_images=1, mode='validation')
-    val_dataset = create_datasets_from_file(filelist[1], transform=transform, n_images=1, mode='validation')
-    test_dataset = create_datasets_from_file(filelist[2], transform=transform, n_images=1, mode='validation')
+    train_dataset = create_datasets_from_file(filelist[0], transform=transform, n_images=n_images, mode='validation', f=f)
+    val_dataset = create_datasets_from_file(filelist[1], transform=transform, n_images=n_images, mode='validation', f=f)
+    test_dataset = create_datasets_from_file(filelist[2], transform=transform, n_images=n_images, mode='validation', f=f)
 
     train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True, num_workers=8, pin_memory=True)
     val_loader = DataLoader(val_dataset, batch_size=batch_size, shuffle=False, num_workers=8, pin_memory=True)
