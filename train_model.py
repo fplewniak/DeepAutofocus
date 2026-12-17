@@ -301,6 +301,8 @@ if __name__ == '__main__':
         best_metric = 0.0
         for epoch in range(n_epochs):
             history.append(train_loop(train_loader, val_loader, model, criterion, optimizer, device, lambda1, lambda2))
+            train_dataset.resample_pairs()
+
             # if history[-1]['val loss'] < min_val_loss:
             if history[-1]['val concordance'] > best_metric:
                 best_metric = history[-1]['val concordance']

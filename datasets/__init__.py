@@ -94,6 +94,7 @@ class FocusImagePairDataset(Dataset):
             self.filenames.append(self._get_filenames(fov_id))
         self.pairs = self._get_all_pairs()
         self.f = f
+        self.sample_pairs = self._get_pairs()
         self.transform = transform
         self.target_transform = target_transform
         print(f'{len(self.pairs)=}')
@@ -120,21 +121,26 @@ class FocusImagePairDataset(Dataset):
                           for p in permutations(range(len(self._get_filenames(fov_id))), 2)])
         return pairs
 
+    def resample_pairs(self):
+        self.sample_pairs = self._get_pairs()
+
     def _get_pairs(self):
         # pairs = []
         # for fov, fov_id in enumerate(self.fovs):
         #     pairs.extend([(fov, p[0], p[1], 0.1*round(self._get_deltaz(fov, p[1]) - self._get_deltaz(fov, p[0]), 1),
         #                    self._get_deltaz(fov, p[0]))
         #                   for p in permutations(range(len(self._get_filenames(fov_id))), 2)])
-        sample = random.sample(self.pairs, int(self.f * len(self.pairs)))
-        return sample
+        if self.f < 1.0:
+            return random.sample(self.pairs, int(self.f * len(self.pairs)))
+        return self.pairs
 
     def __len__(self):
-        return int(self.f * len(self.pairs))
+        # return int(self.f * len(self.pairs))
+        return len(self.sample_pairs)
 
     def __getitem__(self, idx):
-        sample = self._get_pairs()
-        fov, ref, aux, dist, dz = sample[idx]
+        # sample = self._get_pairs()
+        fov, ref, aux, dist, dz = self.sample_pairs[idx]
         ref_file = self._get_filename(fov, ref)
         img_ref = tifffile.imread(self._get_filename(fov, ref))
         img_aux = tifffile.imread(self._get_filename(fov, aux))
