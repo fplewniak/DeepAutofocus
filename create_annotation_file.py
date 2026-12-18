@@ -3,10 +3,11 @@ import re
 import sys
 
 import pandas as pd
+import polars as pl
 
 
 def get_params(argv):
-    parser = argparse.ArgumentParser(description='Annotation file creation.')
+    parser = argparse.ArgumentParser(description='Annotation file creation and edition.')
     subparsers = parser.add_subparsers(title='subcommands', help='To get help for a subcommand type: subcommand --help')
 
     fix_annotations = subparsers.add_parser('fix_annotations', help='Fix annotation file')
@@ -16,9 +17,24 @@ def get_params(argv):
     fix_annotations.add_argument('--out', metavar='STR', help='Output file name', type=str, required=True)
     fix_annotations.set_defaults(func=fix_annotation_file)
 
+    add_fov_idx = subparsers.add_parser('add_fov', help='Add a FOV indices to the annotation file')
+    add_fov_idx.add_argument('--init', metavar='STR', help='Initial annotation file name', type=str, required=True)
+    add_fov_idx.add_argument('--out', metavar='STR', help='Output file name', type=str, required=True)
+    add_fov_idx.set_defaults(func=add_fov_indices)
+
     a = parser.parse_args()
     return a
 
+
+def add_fov_indices(a: argparse.Namespace):
+    initial_filename, out_filename = a.init, a.out
+    initial_annotations = pl.read_csv(initial_filename)
+    df = initial_annotations.select(
+        pl.col('filename'),
+        pl.col('deltaz'),
+        pl.col('filename').str.extract(r'((\d+-)?Pos\d+(_\d+)?)', 1).rank("dense").sub(1).alias("fov")
+    )
+    df.write_csv(out_filename, separator=',')
 
 def fix_annotation_file(a: argparse.Namespace):
     initial_filename, correction_filename, out_filename = a.init, a.correction, a.out
